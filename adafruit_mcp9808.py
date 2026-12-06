@@ -166,29 +166,21 @@ class MCP9808:
             return (self.buf[1] * 16 + self.buf[2] / 16.0) - 256
         return self.buf[1] * 16 + self.buf[2] / 16.0
 
-    def _limit_temperatures(self, temp: int, t_address: Literal[0x02, 0x03, 0x04] = 0x02) -> None:
+    def _limit_temperatures(self, temp: float, t_address: Literal[0x02, 0x03, 0x04] = 0x02) -> None:
         """Internal function to setup limit temperature
 
-        :param int temp: temperature limit
+        :param float temp: temperature limit, in 0.25 Celsius steps
         :param int t_address: register address for the temperature limit
                                 0x02 : Upper Limit
                                 0x03 : Lower Limit
                                 0x04 : Critical Limit
         """
-
-        if temp < 0:
-            negative = True
-            temp = abs(temp)
-        else:
-            negative = False
+        # 13-bit two's complement in 1/16 degree units, bits 1-0 unused
+        raw = (round(temp * 4) * 4) & 0x1FFC
 
         self.buf[0] = t_address
-
-        self.buf[1] = temp >> 4
-        if negative:
-            self.buf[1] |= 0x10
-
-        self.buf[2] = (temp & 0x0F) << 4
+        self.buf[1] = raw >> 8
+        self.buf[2] = raw & 0xFF
 
         with self.i2c_device as i2c:
             i2c.write(self.buf)
@@ -200,7 +192,7 @@ class MCP9808:
 
         return self._temp_conv()
 
-    def _set_temperature(self, temp: int, address: Literal[0x02, 0x03, 0x04]) -> None:
+    def _set_temperature(self, temp: float, address: Literal[0x02, 0x03, 0x04]) -> None:
         self._limit_temperatures(temp, address)
 
     @property
@@ -210,7 +202,7 @@ class MCP9808:
         return self._get_temperature(_MCP9808_REG_UPPER_TEMP)
 
     @upper_temperature.setter
-    def upper_temperature(self, temp: int) -> None:
+    def upper_temperature(self, temp: float) -> None:
         """Setup Upper temperature"""
 
         self._limit_temperatures(temp, _MCP9808_REG_UPPER_TEMP)
@@ -222,7 +214,7 @@ class MCP9808:
         return self._get_temperature(_MCP9808_REG_LOWER_TEMP)
 
     @lower_temperature.setter
-    def lower_temperature(self, temp: int) -> None:
+    def lower_temperature(self, temp: float) -> None:
         """Setup Lower temperature"""
 
         self._limit_temperatures(temp, _MCP9808_REG_LOWER_TEMP)
@@ -234,7 +226,7 @@ class MCP9808:
         return self._get_temperature(_MCP9808_REG_CRITICAL_TEMP)
 
     @critical_temperature.setter
-    def critical_temperature(self, temp: int) -> None:
+    def critical_temperature(self, temp: float) -> None:
         """Setup Critical temperature"""
 
         self._limit_temperatures(temp, _MCP9808_REG_CRITICAL_TEMP)
